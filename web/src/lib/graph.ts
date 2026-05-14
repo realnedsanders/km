@@ -55,10 +55,10 @@ export function indexTagId(roles: TagRoleMap): string | null {
   return null;
 }
 
-export function groupTags(roles: TagRoleMap): Array<{ id: string; color: string }> {
-  const out: Array<{ id: string; color: string }> = [];
+export function groupTagIds(roles: TagRoleMap): string[] {
+  const out: string[] = [];
   for (const [id, role] of Object.entries(roles)) {
-    if (role.kind === "group") out.push({ id, color: role.color });
+    if (role.kind === "group") out.push(id);
   }
   return out;
 }

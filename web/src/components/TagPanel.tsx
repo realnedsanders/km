@@ -1,13 +1,13 @@
 import { useState } from "react";
 import type { Tag, TagRoleMap } from "../lib/types.js";
-
-const GROUP_COLORS = ["#e06c75", "#56b6c2", "#98c379", "#c678dd", "#d19a66"];
+import { ColorPickerPopover } from "./ColorPickerPopover.js";
 
 export interface TagPanelProps {
   tags: Tag[];
   roles: TagRoleMap;
   onRolesChange: (next: TagRoleMap) => void;
   onCreateTag: (input: { id: string; label?: string; color?: string }) => Promise<void>;
+  onUpdateTag: (id: string, patch: { color?: string; label?: string }) => Promise<void>;
   onDeleteTag: (id: string) => Promise<void>;
 }
 
@@ -16,6 +16,7 @@ export function TagPanel(props: TagPanelProps) {
   const [newColor, setNewColor] = useState("#888888");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [colorEditor, setColorEditor] = useState<{ tagId: string; rect: DOMRect } | null>(null);
 
   function setRole(id: string, role: TagRoleMap[string]): void {
     const next: TagRoleMap = { ...props.roles };
@@ -42,69 +43,93 @@ export function TagPanel(props: TagPanelProps) {
     }
   }
 
+  async function pickColor(tagId: string, color: string): Promise<void> {
+    try {
+      await props.onUpdateTag(tagId, { color });
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
+
+  const editingTag = colorEditor ? props.tags.find((t) => t.id === colorEditor.tagId) : null;
+
   return (
     <div className="tag-panel">
       <h3>Tags</h3>
       <div className="tag-list">
         {props.tags.map((tag) => {
           const role = props.roles[tag.id] ?? { kind: "default" };
+          const isIndex = role.kind === "index";
+          const isFiltered = role.kind === "filter-off";
+          const isGrouped = role.kind === "group";
           return (
-            <div className="tag-row" key={tag.id}>
-              <span className="tag-swatch" style={{ background: tag.color }} />
-              <span className="tag-name" title={tag.id}>
-                {tag.label}
-              </span>
-              <div className="tag-roles">
+            <div className={`tag-row${isIndex ? " is-index" : ""}`} key={tag.id}>
+              <div className="tag-head">
                 <button
-                  className={role.kind === "default" ? "active" : ""}
-                  onClick={() => setRole(tag.id, { kind: "default" })}
-                  title="No role"
-                >
-                  —
-                </button>
-                <button
-                  className={role.kind === "index" ? "active" : ""}
-                  onClick={() => setRole(tag.id, { kind: "index" })}
-                  title="Use as index (clusters nodes carrying this tag)"
-                >
-                  index
-                </button>
-                <select
-                  value={role.kind === "group" ? role.color : ""}
-                  onChange={(e) => {
-                    if (e.target.value === "") setRole(tag.id, { kind: "default" });
-                    else setRole(tag.id, { kind: "group", color: e.target.value });
-                  }}
-                  title="Group hull color"
-                >
-                  <option value="">group…</option>
-                  {GROUP_COLORS.map((c) => (
-                    <option key={c} value={c} style={{ background: c }}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className={role.kind === "filter-off" ? "active" : ""}
-                  onClick={() =>
-                    setRole(
-                      tag.id,
-                      role.kind === "filter-off" ? { kind: "default" } : { kind: "filter-off" },
-                    )
+                  type="button"
+                  className="tag-swatch interactive"
+                  style={{ background: tag.color }}
+                  onClick={(e) =>
+                    setColorEditor({
+                      tagId: tag.id,
+                      rect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                    })
                   }
-                  title="Hide nodes & edges with this tag"
-                >
-                  hide
-                </button>
+                  title="Change tag color"
+                  aria-label={`Change color for ${tag.id}`}
+                />
+                <span className="tag-name" title={tag.id}>
+                  {tag.label}
+                </span>
                 <button
-                  className="danger"
+                  className="ghost"
                   onClick={() => {
                     if (!confirm(`Delete tag "${tag.id}"?`)) return;
                     void props.onDeleteTag(tag.id);
                   }}
                   title="Delete tag (only if unused)"
+                  aria-label={`Delete tag ${tag.id}`}
                 >
                   ×
+                </button>
+              </div>
+              <div className="tag-roles">
+                <button
+                  className={role.kind === "default" ? "role-btn active" : "role-btn"}
+                  onClick={() => setRole(tag.id, { kind: "default" })}
+                  title="No role"
+                >
+                  none
+                </button>
+                <button
+                  className={isIndex ? "role-btn active" : "role-btn"}
+                  onClick={() => setRole(tag.id, isIndex ? { kind: "default" } : { kind: "index" })}
+                  title="Use as index — clusters / roots the tree"
+                >
+                  index
+                </button>
+                <button
+                  className={isGrouped ? "role-btn active group-btn" : "role-btn group-btn"}
+                  onClick={() =>
+                    setRole(tag.id, isGrouped ? { kind: "default" } : { kind: "group" })
+                  }
+                  title="Draw a hull around nodes carrying this tag (uses tag color)"
+                  style={
+                    isGrouped
+                      ? { background: tag.color, borderColor: tag.color, color: "#1a1c22" }
+                      : undefined
+                  }
+                >
+                  group
+                </button>
+                <button
+                  className={isFiltered ? "role-btn active" : "role-btn"}
+                  onClick={() =>
+                    setRole(tag.id, isFiltered ? { kind: "default" } : { kind: "filter-off" })
+                  }
+                  title="Hide nodes & edges with this tag"
+                >
+                  hide
                 </button>
               </div>
             </div>
@@ -129,6 +154,14 @@ export function TagPanel(props: TagPanelProps) {
         </button>
       </div>
       {err && <div className="error">{err}</div>}
+      {colorEditor && editingTag && (
+        <ColorPickerPopover
+          anchorRect={colorEditor.rect}
+          current={editingTag.color}
+          onPick={(c) => void pickColor(editingTag.id, c)}
+          onClose={() => setColorEditor(null)}
+        />
+      )}
     </div>
   );
 }

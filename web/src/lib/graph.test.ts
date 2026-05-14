@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, bfsNeighborhood, groupTags, indexTagId } from "./graph.js";
+import { applyFilters, bfsNeighborhood, groupTagIds, indexTagId } from "./graph.js";
 import type { GraphPayload, TagRoleMap } from "./types.js";
 
 const sample: GraphPayload = {
@@ -69,16 +69,12 @@ describe("role helpers", () => {
     expect(indexTagId({})).toBe(null);
   });
 
-  it("groupTags returns ids with colors", () => {
+  it("groupTagIds returns ids whose role is group", () => {
     const roles: TagRoleMap = {
-      x: { kind: "group", color: "#ff0000" },
-      y: { kind: "group", color: "#00ff00" },
+      x: { kind: "group" },
+      y: { kind: "group" },
       z: { kind: "default" },
     };
-    const groups = groupTags(roles);
-    expect(groups).toEqual([
-      { id: "x", color: "#ff0000" },
-      { id: "y", color: "#00ff00" },
-    ]);
+    expect(groupTagIds(roles)).toEqual(["x", "y"]);
   });
 });

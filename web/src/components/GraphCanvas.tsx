@@ -1,26 +1,24 @@
 import { useEffect, useRef } from "react";
-import cytoscape, {
-  type Core,
-  type ElementDefinition,
-  type EventObject,
-  type NodeSingular,
-} from "cytoscape";
+import cytoscape, { type Core, type ElementDefinition, type EventObject } from "cytoscape";
 // @ts-ignore plugin has no types
 import fcose from "cytoscape-fcose";
 // @ts-ignore plugin has no types
+import dagre from "cytoscape-dagre";
+// @ts-ignore plugin has no types
 import bubbleSets from "cytoscape-bubblesets";
 import type { Edge, NoteMeta, Tag, TagRoleMap } from "../lib/types.js";
-import { groupTags, indexTagId } from "../lib/graph.js";
+import { groupTagIds, indexTagId } from "../lib/graph.js";
 
 let registered = false;
 function registerPlugins() {
   if (registered) return;
   cytoscape.use(fcose);
+  cytoscape.use(dagre);
   cytoscape.use(bubbleSets);
   registered = true;
 }
 
-export type LayoutMode = "force" | "tree";
+export type LayoutMode = "force" | "tree" | "ring";
 
 const INDEX_PARENT_ID = "__index_cluster__";
 
@@ -232,52 +230,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
       cy.add(elements);
     });
 
-    if (props.layoutMode === "tree") {
-      const realNodes = cy.nodes().filter((n) => n.id() !== INDEX_PARENT_ID);
-      let rootIds: string[] = [];
-      if (idxTag) {
-        realNodes.forEach((n) => {
-          const tags = (n.data("tags") as string[] | undefined) ?? [];
-          if (tags.includes(idxTag)) rootIds.push(n.id());
-        });
-      }
-      if (rootIds.length === 0) {
-        realNodes.forEach((n) => {
-          if ((n as NodeSingular).indegree(false) === 0) rootIds.push(n.id());
-        });
-      }
-      if (rootIds.length === 0 && realNodes.length > 0) {
-        rootIds = [realNodes[0]!.id()];
-      }
-      cy.layout({
-        name: "breadthfirst",
-        // @ts-ignore extra options for breadthfirst
-        directed: true,
-        padding: 30,
-        spacingFactor: 1.3,
-        avoidOverlap: true,
-        animate: true,
-        animationDuration: 400,
-        roots: rootIds.map((id) => `#${id}`),
-      }).run();
-    } else {
-      cy.layout({
-        name: "fcose",
-        // @ts-ignore extra fcose options
-        quality: "default",
-        randomize: true,
-        animate: true,
-        animationDuration: 400,
-        nodeRepulsion: 6000,
-        idealEdgeLength: 110,
-        gravity: 0.2,
-        gravityRangeCompound: 1.5,
-        nestingFactor: 0.6,
-        packComponents: true,
-      }).run();
-    }
-
-    // bubble sets for group:color
+    // Tear down any existing bubblesets — must happen before layout so the canvas overlay clears.
     if (bbPathsRef.current.length > 0) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       for (const p of bbPathsRef.current as any[]) {
@@ -289,29 +242,157 @@ export function GraphCanvas(props: GraphCanvasProps) {
       }
       bbPathsRef.current = [];
     }
-    const groups = groupTags(props.roles);
-    if (groups.length > 0) {
+
+    let layout;
+    if (props.layoutMode === "tree" || props.layoutMode === "ring") {
+      // Find candidate roots: nodes carrying the index tag.
+      const indexCandidateIds: string[] = [];
+      if (idxTag) {
+        cy.nodes().forEach((n) => {
+          if (n.id() === INDEX_PARENT_ID) return;
+          const tags = (n.data("tags") as string[] | undefined) ?? [];
+          if (tags.includes(idxTag)) indexCandidateIds.push(n.id());
+        });
+      }
+
+      // Score each candidate by (bridge, total) — bridge counts edges that
+      // cross OUT of the index-tagged set (the natural bridges to the rest
+      // of the graph); total is the total degree. When the top candidates
+      // tie on BOTH bridge and total, we keep them all — multiple roots is
+      // more intuitive than picking an arbitrary winner.
+      const candidateSet = new Set(indexCandidateIds);
+      const rootIds: string[] = [];
+      if (indexCandidateIds.length > 0) {
+        const scored = indexCandidateIds
+          .map((id) => {
+            const node = cy.getElementById(id);
+            const edges = node.connectedEdges();
+            let bridge = 0;
+            edges.forEach((e) => {
+              const other = e.source().id() === id ? e.target().id() : e.source().id();
+              if (!candidateSet.has(other)) bridge += 1;
+            });
+            return { id, bridge, total: edges.length };
+          })
+          .sort((a, b) => b.bridge - a.bridge || b.total - a.total || a.id.localeCompare(b.id));
+        const best = scored[0]!;
+        for (const s of scored) {
+          if (s.bridge === best.bridge && s.total === best.total) rootIds.push(s.id);
+          else break;
+        }
+      }
+
+      // Ring mode without an index needs a center anyway — pick the
+      // most-connected node so the radial layout has a focal point.
+      if (rootIds.length === 0 && props.layoutMode === "ring") {
+        let centerId: string | null = null;
+        let bestDeg = -1;
+        cy.nodes().forEach((n) => {
+          if (n.id() === INDEX_PARENT_ID) return;
+          const d = n.connectedEdges().length;
+          if (d > bestDeg) {
+            bestDeg = d;
+            centerId = n.id();
+          }
+        });
+        if (centerId) rootIds.push(centerId);
+      }
+
+      if (rootIds.length > 0) {
+        const rootSelector = rootIds.map((id) => `#${id}`).join(", ");
+        layout = cy.layout({
+          name: "breadthfirst",
+          // @ts-ignore breadthfirst extension options — types say string[] but runtime wants string/collection
+          directed: false,
+          circle: props.layoutMode === "ring",
+          padding: 30,
+          spacingFactor: props.layoutMode === "ring" ? 1.6 : 1.4,
+          avoidOverlap: true,
+          nodeDimensionsIncludeLabels: true,
+          animate: true,
+          animationDuration: 400,
+          maximal: true,
+          roots: rootSelector as unknown as string[],
+        });
+      } else {
+        // tree mode without an index → dagre infers hierarchy from edge dirs.
+        layout = cy.layout({
+          name: "dagre",
+          // @ts-ignore dagre extension options
+          rankDir: "TB",
+          rankSep: 110,
+          nodeSep: 70,
+          edgeSep: 20,
+          padding: 30,
+          nodeDimensionsIncludeLabels: true,
+          animate: true,
+          animationDuration: 400,
+        });
+      }
+    } else {
+      layout = cy.layout({
+        name: "fcose",
+        // @ts-ignore fcose extension options
+        quality: "proof",
+        randomize: true,
+        animate: true,
+        animationDuration: 500,
+        nodeDimensionsIncludeLabels: true,
+        nodeRepulsion: 10000,
+        nodeSeparation: 90,
+        idealEdgeLength: 140,
+        edgeElasticity: 0.45,
+        gravity: 0.15,
+        gravityRangeCompound: 1.5,
+        nestingFactor: 0.6,
+        packComponents: true,
+        tilingPaddingVertical: 24,
+        tilingPaddingHorizontal: 24,
+        nodeOverlap: 30,
+        uniformNodeDimensions: true,
+      });
+    }
+
+    // Build bubblesets AFTER the layout settles so the hull traces actual final positions.
+    const groupIds = groupTagIds(props.roles);
+    const buildBubbles = () => {
+      if (bbPathsRef.current.length > 0) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        for (const p of bbPathsRef.current as any[]) {
+          try {
+            p.remove();
+          } catch {
+            /* noop */
+          }
+        }
+        bbPathsRef.current = [];
+      }
+      if (groupIds.length === 0) return;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const bb = (cy as any).bubbleSets();
+      const bb = bbRef.current ?? (cy as any).bubbleSets();
       bbRef.current = bb;
-      for (const g of groups) {
+      for (const tagId of groupIds) {
+        const color = tagsById.get(tagId)?.color ?? "#888888";
         const matching = cy.nodes().filter((n) => {
           if (n.id() === INDEX_PARENT_ID) return false;
           const tags = (n.data("tags") as string[] | undefined) ?? [];
-          return tags.includes(g.id);
+          return tags.includes(tagId);
         });
         if (matching.length === 0) continue;
         const path = bb.addPath(matching, null, null, {
           style: {
-            fill: hexToRgba(g.color, 0.15),
-            stroke: g.color,
+            fill: hexToRgba(color, 0.18),
+            stroke: color,
             strokeWidth: 2,
           },
           virtualEdges: true,
         });
         bbPathsRef.current.push(path);
       }
-    }
+    };
+
+    layout.one("layoutstop", buildBubbles);
+    layout.run();
   }, [props.nodes, props.edges, props.tags, props.roles, props.layoutMode]);
 
   // pending-edge-source highlight without re-layout

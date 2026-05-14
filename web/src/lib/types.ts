@@ -32,7 +32,7 @@ export interface GraphPayload {
 export type TagRole =
   | { kind: "default" }
   | { kind: "index" }
-  | { kind: "group"; color: string }
+  | { kind: "group" }
   | { kind: "filter-off" };
 
 export type TagRoleMap = Record<string, TagRole>;

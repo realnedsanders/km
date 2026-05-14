@@ -13,7 +13,7 @@
     {
       "id": "philosophy",
       "label": "Philosophy",
-      "color": "#c678dd"
+      "color": "#e5c07b"
     },
     {
       "id": "contains",
@@ -23,12 +23,12 @@
     {
       "id": "blocks",
       "label": "blocks",
-      "color": "#e06c75"
+      "color": "#c678dd"
     },
     {
       "id": "related",
       "label": "related",
-      "color": "#61afef"
+      "color": "#e06c75"
     }
   ]
 }
