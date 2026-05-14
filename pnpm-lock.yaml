@@ -70,8 +70,8 @@ importers:
         specifier: ^3.30.2
         version: 3.33.3
       cytoscape-bubblesets:
-        specifier: ^3.2.3
-        version: 3.2.3(cytoscape-layers@2.4.6(cytoscape@3.33.3))(cytoscape@3.33.3)
+        specifier: ^4.1.0
+        version: 4.1.0(cytoscape-layers@2.4.6(cytoscape@3.33.3))(cytoscape@3.33.3)
       cytoscape-fcose:
         specifier: ^2.2.0
         version: 2.2.0(cytoscape@3.33.3)
@@ -1128,8 +1128,8 @@ packages:
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
 
-  bubblesets-js@2.3.4:
-    resolution: {integrity: sha512-DyMjHmpkS2+xcFNtyN00apJYL3ESdp9fTrkDr5+9Qg/GPqFmcWgGsK1akZnttE1XFxJ/VMy4DNNGMGYtmFp1Sg==}
+  bubblesets-js@3.0.1:
+    resolution: {integrity: sha512-EKPfysvIU5+u5RLW3mOr94wxzA3nKzqMBX0F95L95BPBDZPVgLBUnT0kJNz4UK/TXbGs8G7yEgl5MvibRBCQoQ==}
 
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
@@ -1226,11 +1226,11 @@ packages:
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
 
-  cytoscape-bubblesets@3.2.3:
-    resolution: {integrity: sha512-S9Gv1wWh1YZJO5jmptzldZyc7ZYq/2REahqnFCmIvlNQHB2Q2RNpBbmkibvFZVXVCVMyPyui/7xZEVKC6doGyQ==}
+  cytoscape-bubblesets@4.1.0:
+    resolution: {integrity: sha512-5ms7vbsYXWI8HSZXvEEgT1eyIQbdkMXwGCF9ZEEl3awkpcO8CG3/DAeqa5udP+6lwb5GwFf5EC5E7iat7o8CJQ==}
     peerDependencies:
       cytoscape: ^3.23.0
-      cytoscape-layers: ^2.3.0
+      cytoscape-layers: ^3.0.0
 
   cytoscape-fcose@2.2.0:
     resolution: {integrity: sha512-ki1/VuRIHFCzxWNrsshHYPs6L7TvLu3DL+TyIGEsRcvVERmxokbf5Gdk7mFxZnTdiGtnA4cfSmjZJMviqSuZrQ==}
@@ -3787,7 +3787,7 @@ snapshots:
       node-releases: 2.0.44
       update-browserslist-db: 1.2.3(browserslist@4.28.2)
 
-  bubblesets-js@2.3.4: {}
+  bubblesets-js@3.0.1: {}
 
   cac@6.7.14: {}
 
@@ -3878,11 +3878,10 @@ snapshots:
 
   csstype@3.2.3: {}
 
-  cytoscape-bubblesets@3.2.3(cytoscape-layers@2.4.6(cytoscape@3.33.3))(cytoscape@3.33.3):
+  cytoscape-bubblesets@4.1.0(cytoscape-layers@2.4.6(cytoscape@3.33.3))(cytoscape@3.33.3):
     dependencies:
-      '@types/cytoscape': 3.31.0
       '@types/lodash.throttle': 4.1.9
-      bubblesets-js: 2.3.4
+      bubblesets-js: 3.0.1
       cytoscape: 3.33.3
       cytoscape-layers: 2.4.6(cytoscape@3.33.3)
       lodash.throttle: 4.1.1
