@@ -1,0 +1,34 @@
+{
+  "tags": [
+    {
+      "id": "biology",
+      "label": "Biology",
+      "color": "#98c379"
+    },
+    {
+      "id": "engineering",
+      "label": "Engineering",
+      "color": "#56b6c2"
+    },
+    {
+      "id": "philosophy",
+      "label": "Philosophy",
+      "color": "#c678dd"
+    },
+    {
+      "id": "contains",
+      "label": "contains",
+      "color": "#888888"
+    },
+    {
+      "id": "blocks",
+      "label": "blocks",
+      "color": "#e06c75"
+    },
+    {
+      "id": "related",
+      "label": "related",
+      "color": "#61afef"
+    }
+  ]
+}

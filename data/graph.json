@@ -1,0 +1,11 @@
+{
+  "edges": [
+    { "id": "e_0001", "source": "photosynthesis", "target": "chlorophyll", "tag": "contains", "weight": 1.5, "directed": true },
+    { "id": "e_0002", "source": "photosynthesis", "target": "atp", "tag": "contains", "weight": 1.2, "directed": true },
+    { "id": "e_0003", "source": "backprop", "target": "neural-net", "tag": "blocks", "weight": 2.0, "directed": true },
+    { "id": "e_0004", "source": "backprop", "target": "gradient", "tag": "related", "weight": 1.0, "directed": false },
+    { "id": "e_0005", "source": "neural-net", "target": "consciousness", "tag": "related", "weight": 1.0, "directed": false },
+    { "id": "e_0006", "source": "consciousness", "target": "photosynthesis", "tag": "related", "weight": 0.8, "directed": false },
+    { "id": "e_0007", "source": "index-cards", "target": "consciousness", "tag": "related", "weight": 0.8, "directed": false }
+  ]
+}
