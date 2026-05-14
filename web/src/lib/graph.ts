@@ -1,4 +1,5 @@
-import type { Edge, GraphPayload, NoteMeta, TagRoleMap } from "./types.js";
+import type { Edge, GraphPayload, NoteMeta, TagViewMap } from "./types.js";
+import { tagViewOf } from "./types.js";
 
 export interface VisibleGraph {
   nodes: NoteMeta[];
@@ -6,16 +7,25 @@ export interface VisibleGraph {
   hiddenTagIds: Set<string>;
 }
 
-export function applyFilters(graph: GraphPayload, roles: TagRoleMap): VisibleGraph {
-  const hiddenTagIds = new Set<string>(
-    Object.entries(roles)
-      .filter(([, role]) => role.kind === "filter-off")
-      .map(([id]) => id),
-  );
+/**
+ * Apply per-tag `hide` facets: drop nodes carrying a hidden tag and any edges
+ * either touching a dropped node or typed with a hidden tag.
+ * Also honors `edges:false` — edges typed with a tag whose `edges` facet is off
+ * are filtered out (so layout doesn't count them either).
+ */
+export function applyFilters(graph: GraphPayload, views: TagViewMap): VisibleGraph {
+  const hiddenTagIds = new Set<string>();
+  const edgeVisibleTagIds = new Set<string>(); // tags whose edges should render
+  for (const tag of graph.tags) {
+    const v = tagViewOf(views, tag.id);
+    if (v.hide) hiddenTagIds.add(tag.id);
+    if (v.edges && !v.hide) edgeVisibleTagIds.add(tag.id);
+  }
+
   const nodes = graph.nodes.filter((n) => !n.tags.some((t) => hiddenTagIds.has(t)));
   const visibleIds = new Set(nodes.map((n) => n.id));
   const edges = graph.edges.filter(
-    (e) => !hiddenTagIds.has(e.tag) && visibleIds.has(e.source) && visibleIds.has(e.target),
+    (e) => edgeVisibleTagIds.has(e.tag) && visibleIds.has(e.source) && visibleIds.has(e.target),
   );
   return { nodes, edges, hiddenTagIds };
 }
@@ -48,17 +58,19 @@ export function bfsNeighborhood(graph: VisibleGraph, rootId: string, depth: numb
   return { nodes, edges, hiddenTagIds: graph.hiddenTagIds };
 }
 
-export function indexTagId(roles: TagRoleMap): string | null {
-  for (const [id, role] of Object.entries(roles)) {
-    if (role.kind === "index") return id;
-  }
-  return null;
+/** Tag ids whose `hull` facet is on — drives bubbleset rendering. */
+export function hullTagIds(views: TagViewMap): string[] {
+  return Object.entries(views)
+    .filter(([, v]) => v.hull && !v.hide)
+    .map(([id]) => id);
 }
 
-export function groupTagIds(roles: TagRoleMap): string[] {
-  const out: string[] = [];
-  for (const [id, role] of Object.entries(roles)) {
-    if (role.kind === "group") out.push(id);
+/** Tag ids whose `edges` facet is on — drives edge inclusion in the canvas. */
+export function visibleEdgeTagIds(views: TagViewMap, allTagIds: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const id of allTagIds) {
+    const v = tagViewOf(views, id);
+    if (v.edges && !v.hide) out.add(id);
   }
   return out;
 }

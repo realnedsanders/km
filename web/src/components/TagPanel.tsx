@@ -1,11 +1,14 @@
 import { useState } from "react";
-import type { Tag, TagRoleMap } from "../lib/types.js";
+import type { Tag, TagView, TagViewMap } from "../lib/types.js";
+import { tagViewOf } from "../lib/types.js";
 import { ColorPickerPopover } from "./ColorPickerPopover.js";
 
 export interface TagPanelProps {
   tags: Tag[];
-  roles: TagRoleMap;
-  onRolesChange: (next: TagRoleMap) => void;
+  views: TagViewMap;
+  indexTagId: string | null;
+  onSetTagView: (tagId: string, patch: Partial<TagView>) => void;
+  onSetIndex: (tagId: string | null) => void;
   onCreateTag: (input: { id: string; label?: string; color?: string }) => Promise<void>;
   onUpdateTag: (id: string, patch: { color?: string; label?: string }) => Promise<void>;
   onDeleteTag: (id: string) => Promise<void>;
@@ -17,17 +20,6 @@ export function TagPanel(props: TagPanelProps) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [colorEditor, setColorEditor] = useState<{ tagId: string; rect: DOMRect } | null>(null);
-
-  function setRole(id: string, role: TagRoleMap[string]): void {
-    const next: TagRoleMap = { ...props.roles };
-    if (role.kind === "index") {
-      for (const k of Object.keys(next)) {
-        if (next[k]?.kind === "index") next[k] = { kind: "default" };
-      }
-    }
-    next[id] = role;
-    props.onRolesChange(next);
-  }
 
   async function createTag(): Promise<void> {
     if (!newId.trim()) return;
@@ -56,12 +48,14 @@ export function TagPanel(props: TagPanelProps) {
   return (
     <div className="tag-panel">
       <h3>Tags</h3>
+      <p className="tag-hint">
+        Each tag is a category. <strong>Members</strong> form a hull (face); <strong>edges</strong>{" "}
+        live on tags (1-cells inside the face).
+      </p>
       <div className="tag-list">
         {props.tags.map((tag) => {
-          const role = props.roles[tag.id] ?? { kind: "default" };
-          const isIndex = role.kind === "index";
-          const isFiltered = role.kind === "filter-off";
-          const isGrouped = role.kind === "group";
+          const view = tagViewOf(props.views, tag.id);
+          const isIndex = props.indexTagId === tag.id;
           return (
             <div className={`tag-row${isIndex ? " is-index" : ""}`} key={tag.id}>
               <div className="tag-head">
@@ -93,43 +87,40 @@ export function TagPanel(props: TagPanelProps) {
                   ×
                 </button>
               </div>
-              <div className="tag-roles">
+              <div className="tag-facets">
                 <button
-                  className={role.kind === "default" ? "role-btn active" : "role-btn"}
-                  onClick={() => setRole(tag.id, { kind: "default" })}
-                  title="No role"
-                >
-                  none
-                </button>
-                <button
-                  className={isIndex ? "role-btn active" : "role-btn"}
-                  onClick={() => setRole(tag.id, isIndex ? { kind: "default" } : { kind: "index" })}
-                  title="Use as index — clusters / roots the tree"
-                >
-                  index
-                </button>
-                <button
-                  className={isGrouped ? "role-btn active group-btn" : "role-btn group-btn"}
-                  onClick={() =>
-                    setRole(tag.id, isGrouped ? { kind: "default" } : { kind: "group" })
-                  }
-                  title="Draw a hull around nodes carrying this tag (uses tag color)"
+                  className={`facet-btn${view.hull ? " active" : ""}`}
+                  onClick={() => props.onSetTagView(tag.id, { hull: !view.hull })}
+                  title="Draw a hull around members (the 2-cell / face)"
                   style={
-                    isGrouped
+                    view.hull
                       ? { background: tag.color, borderColor: tag.color, color: "#1a1c22" }
                       : undefined
                   }
                 >
-                  group
+                  hull
                 </button>
                 <button
-                  className={isFiltered ? "role-btn active" : "role-btn"}
-                  onClick={() =>
-                    setRole(tag.id, isFiltered ? { kind: "default" } : { kind: "filter-off" })
-                  }
-                  title="Hide nodes & edges with this tag"
+                  className={`facet-btn${view.edges ? " active" : ""}`}
+                  onClick={() => props.onSetTagView(tag.id, { edges: !view.edges })}
+                  title="Show edges typed with this tag (the 1-cells)"
+                >
+                  edges
+                </button>
+                <button
+                  className={`facet-btn${view.hide ? " active danger" : ""}`}
+                  onClick={() => props.onSetTagView(tag.id, { hide: !view.hide })}
+                  title="Hide members and edges typed with this tag"
                 >
                   hide
+                </button>
+                <button
+                  className={`index-btn${isIndex ? " active" : ""}`}
+                  onClick={() => props.onSetIndex(isIndex ? null : tag.id)}
+                  title="Use as the layout index (clusters / roots the tree)"
+                  aria-pressed={isIndex}
+                >
+                  {isIndex ? "◉ index" : "○ index"}
                 </button>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, bfsNeighborhood, groupTagIds, indexTagId } from "./graph.js";
-import type { GraphPayload, TagRoleMap } from "./types.js";
+import { applyFilters, bfsNeighborhood, hullTagIds, visibleEdgeTagIds } from "./graph.js";
+import type { GraphPayload, TagViewMap } from "./types.js";
 
 const sample: GraphPayload = {
   nodes: [
@@ -23,23 +23,31 @@ const sample: GraphPayload = {
 };
 
 describe("applyFilters", () => {
-  it("returns the full graph when no filter is set", () => {
+  it("returns the full graph when no facets are set (defaults: edges on, hide off)", () => {
     const out = applyFilters(sample, {});
     expect(out.nodes).toHaveLength(4);
     expect(out.edges).toHaveLength(3);
   });
 
-  it("hides nodes carrying a filter-off tag and dangling edges", () => {
-    const roles: TagRoleMap = { x: { kind: "filter-off" } };
-    const out = applyFilters(sample, roles);
+  it("hides nodes carrying a hide-tagged tag and drops dangling edges", () => {
+    const views: TagViewMap = { x: { hull: false, edges: true, hide: true } };
+    const out = applyFilters(sample, views);
     expect(out.nodes.map((n) => n.id).sort()).toEqual(["b", "d"]);
-    // No edges remain because b→c and c→d both touch a hidden node.
+    // b→c is gone (c hidden); c→d gone (c hidden); a→b gone (a hidden).
     expect(out.edges).toHaveLength(0);
   });
 
-  it("hides edges whose tag is filtered off", () => {
-    const out = applyFilters(sample, { blocks: { kind: "filter-off" } });
+  it("drops edges whose tag has edges:false", () => {
+    const views: TagViewMap = { blocks: { hull: false, edges: false, hide: false } };
+    const out = applyFilters(sample, views);
     expect(out.edges.map((e) => e.id).sort()).toEqual(["e1", "e2"]);
+  });
+
+  it("hide overrides edges:true on the same tag", () => {
+    const views: TagViewMap = { rel: { hull: false, edges: true, hide: true } };
+    const out = applyFilters(sample, views);
+    // rel edges hidden because tag is hidden; the only surviving edge is e3 (blocks).
+    expect(out.edges.map((e) => e.id)).toEqual(["e3"]);
   });
 });
 
@@ -63,18 +71,39 @@ describe("bfsNeighborhood", () => {
   });
 });
 
-describe("role helpers", () => {
-  it("indexTagId picks the single index tag", () => {
-    expect(indexTagId({ x: { kind: "index" }, y: { kind: "default" } })).toBe("x");
-    expect(indexTagId({})).toBe(null);
+describe("hullTagIds", () => {
+  it("returns only tags with hull:true and hide:false", () => {
+    const views: TagViewMap = {
+      x: { hull: true, edges: true, hide: false },
+      y: { hull: true, edges: true, hide: true }, // hidden — hull suppressed
+      rel: { hull: false, edges: true, hide: false },
+    };
+    expect(hullTagIds(views).sort()).toEqual(["x"]);
   });
 
-  it("groupTagIds returns ids whose role is group", () => {
-    const roles: TagRoleMap = {
-      x: { kind: "group" },
-      y: { kind: "group" },
-      z: { kind: "default" },
-    };
-    expect(groupTagIds(roles)).toEqual(["x", "y"]);
+  it("returns empty for an empty view map", () => {
+    expect(hullTagIds({})).toEqual([]);
+  });
+});
+
+describe("visibleEdgeTagIds", () => {
+  const allIds = ["x", "y", "rel", "blocks"];
+
+  it("defaults edges to visible when no entry exists", () => {
+    const out = visibleEdgeTagIds({}, allIds);
+    expect([...out].sort()).toEqual(["blocks", "rel", "x", "y"]);
+  });
+
+  it("respects edges:false", () => {
+    const views: TagViewMap = { rel: { hull: false, edges: false, hide: false } };
+    const out = visibleEdgeTagIds(views, allIds);
+    expect(out.has("rel")).toBe(false);
+    expect(out.has("blocks")).toBe(true);
+  });
+
+  it("hide suppresses the tag even if edges:true", () => {
+    const views: TagViewMap = { rel: { hull: false, edges: true, hide: true } };
+    const out = visibleEdgeTagIds(views, allIds);
+    expect(out.has("rel")).toBe(false);
   });
 });

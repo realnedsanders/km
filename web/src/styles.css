@@ -245,22 +245,49 @@ button.ghost:hover {
   color: var(--danger);
   background: transparent;
 }
-.tag-roles {
+.tag-hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.tag-hint strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.tag-facets {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
-.role-btn {
-  padding: 2px 8px;
+.facet-btn,
+.index-btn {
+  padding: 2px 10px;
   font-size: 11px;
   border-radius: 999px;
   background: var(--panel-2);
+  border: 1px solid var(--border);
 }
-.role-btn.active {
+.facet-btn.active {
   background: var(--accent);
   color: #1a1c22;
   border-color: var(--accent);
+}
+.facet-btn.active.danger {
+  background: var(--danger);
+  color: #1a1c22;
+  border-color: var(--danger);
+}
+.index-btn {
+  margin-left: auto;
+  color: var(--muted);
+}
+.index-btn.active {
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 500;
 }
 .tag-swatch.interactive {
   cursor: pointer;

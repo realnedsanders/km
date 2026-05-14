@@ -4,12 +4,15 @@ import { SidePane } from "./components/SidePane.js";
 import { TagPanel } from "./components/TagPanel.js";
 import { ContextMenu, type ContextMenuItem } from "./components/ContextMenu.js";
 import { api } from "./lib/api.js";
-import type { GraphPayload, Tag, TagRoleMap } from "./lib/types.js";
+import type { GraphPayload, Tag, TagView, TagViewMap } from "./lib/types.js";
 import { applyFilters, bfsNeighborhood } from "./lib/graph.js";
 import { loadJSON, saveJSON } from "./lib/storage.js";
 
 const STORAGE = {
-  roles: "km.roles",
+  legacyRoles: "km.roles",
+  tagViews: "km.tagViews",
+  indexTag: "km.indexTag",
+  seeded: "km.seeded",
   layout: "km.layoutMode",
   leftWidth: "km.leftWidth",
   rightWidth: "km.rightWidth",
@@ -31,9 +34,51 @@ interface CtxState {
   y: number;
 }
 
+// Legacy role shape (pre cell-complex framing) — kept only for the one-shot migrator.
+type LegacyRole =
+  | { kind: "default" }
+  | { kind: "index" }
+  | { kind: "group" }
+  | { kind: "filter-off" };
+type LegacyRoleMap = Record<string, LegacyRole>;
+
+function loadInitialTagState(): { views: TagViewMap; indexTagId: string | null } {
+  // Preferred path: new keys.
+  const views = loadJSON<TagViewMap | null>(STORAGE.tagViews, null);
+  const indexTagId = loadJSON<string | null>(STORAGE.indexTag, null);
+  if (views !== null) return { views, indexTagId };
+
+  // Legacy migration: km.roles → km.tagViews + km.indexTag.
+  const legacy = loadJSON<LegacyRoleMap | null>(STORAGE.legacyRoles, null);
+  if (legacy !== null) {
+    const migratedViews: TagViewMap = {};
+    let migratedIndex: string | null = null;
+    for (const [id, role] of Object.entries(legacy)) {
+      if (!role) continue;
+      if (role.kind === "index") migratedIndex = id;
+      else if (role.kind === "group") migratedViews[id] = { hull: true, edges: true, hide: false };
+      else if (role.kind === "filter-off")
+        migratedViews[id] = { hull: false, edges: true, hide: true };
+    }
+    try {
+      localStorage.removeItem(STORAGE.legacyRoles);
+    } catch {
+      /* noop */
+    }
+    saveJSON(STORAGE.tagViews, migratedViews);
+    saveJSON(STORAGE.indexTag, migratedIndex);
+    return { views: migratedViews, indexTagId: migratedIndex };
+  }
+
+  return { views: {}, indexTagId: null };
+}
+
 export function App() {
+  const initialTagState = useMemo(loadInitialTagState, []);
+
   const [graph, setGraph] = useState<GraphPayload | null>(null);
-  const [roles, setRoles] = useState<TagRoleMap>(() => loadJSON<TagRoleMap>(STORAGE.roles, {}));
+  const [views, setViews] = useState<TagViewMap>(initialTagState.views);
+  const [indexTagId, setIndexTagId] = useState<string | null>(initialTagState.indexTagId);
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [rootNodeId, setRootNodeId] = useState<string | null>(null);
   const [depth, setDepth] = useState(2);
@@ -51,30 +96,32 @@ export function App() {
   const [ctx, setCtx] = useState<CtxState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => saveJSON(STORAGE.roles, roles), [roles]);
-
-  // First-run default: when the graph loads and the user has no saved role
-  // state at all, seed the first tag as the index. Subsequent changes
-  // (including clearing the index) are respected — we only auto-set when
-  // roles is empty.
-  useEffect(() => {
-    if (!graph || graph.tags.length === 0) return;
-    if (Object.keys(roles).length > 0) return;
-    const first = graph.tags[0];
-    if (!first) return;
-    setRoles({ [first.id]: { kind: "index" } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph?.tags?.length]);
+  useEffect(() => saveJSON(STORAGE.tagViews, views), [views]);
+  useEffect(() => saveJSON(STORAGE.indexTag, indexTagId), [indexTagId]);
   useEffect(() => saveJSON(STORAGE.layout, layoutMode), [layoutMode]);
   useEffect(() => saveJSON(STORAGE.leftWidth, leftWidth), [leftWidth]);
   useEffect(() => saveJSON(STORAGE.rightWidth, rightWidth), [rightWidth]);
+
+  // First-run default: when the graph loads and we've never seeded yet, set
+  // the first tag as the index so the user lands on a sensible tree root.
+  // A separate `km.seeded` flag means this only fires once per browser — even
+  // if the user later clears the index back to none, we won't re-seed.
+  useEffect(() => {
+    if (!graph || graph.tags.length === 0) return;
+    if (loadJSON<boolean>(STORAGE.seeded, false)) return;
+    saveJSON(STORAGE.seeded, true);
+    if (Object.keys(views).length > 0 || indexTagId) return;
+    const first = graph.tags[0];
+    if (!first) return;
+    setIndexTagId(first.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph?.tags?.length]);
 
   // Re-clamp panel widths if the viewport shrinks below their saved sizes.
   useEffect(() => {
     function clampToViewport() {
       const vw = window.innerWidth;
       const budget = vw - HANDLES_WIDTH - MIN_CANVAS;
-      // Each panel must individually fit; together they must leave MIN_CANVAS for the graph.
       setLeftWidth((l) => {
         const r = rightWidth;
         return Math.max(MIN_PANEL, Math.min(l, Math.max(MIN_PANEL, budget - r)));
@@ -87,7 +134,6 @@ export function App() {
     clampToViewport();
     window.addEventListener("resize", clampToViewport);
     return () => window.removeEventListener("resize", clampToViewport);
-    // We intentionally only react to viewport changes, not panel state updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -150,10 +196,10 @@ export function App() {
 
   const visible = useMemo(() => {
     if (!graph) return null;
-    const filtered = applyFilters(graph, roles);
+    const filtered = applyFilters(graph, views);
     if (rootNodeId) return bfsNeighborhood(filtered, rootNodeId, depth);
     return filtered;
-  }, [graph, roles, rootNodeId, depth]);
+  }, [graph, views, rootNodeId, depth]);
 
   const handleSelectNode = useCallback(
     (id: string | null) => {
@@ -340,13 +386,27 @@ export function App() {
   async function onDeleteTag(id: string) {
     try {
       await api.deleteTag(id);
-      const next = { ...roles };
+      // Clean up any local view state for the deleted tag.
+      const next = { ...views };
       delete next[id];
-      setRoles(next);
+      setViews(next);
+      if (indexTagId === id) setIndexTagId(null);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
     }
+  }
+
+  function setTagView(tagId: string, patch: Partial<TagView>) {
+    setViews((cur) => {
+      const existing = cur[tagId] ?? { hull: false, edges: true, hide: false };
+      const merged: TagView = { ...existing, ...patch };
+      return { ...cur, [tagId]: merged };
+    });
+  }
+
+  function setIndex(tagId: string | null) {
+    setIndexTagId(tagId);
   }
 
   return (
@@ -401,8 +461,10 @@ export function App() {
         <aside className="left">
           <TagPanel
             tags={graph?.tags ?? ([] as Tag[])}
-            roles={roles}
-            onRolesChange={setRoles}
+            views={views}
+            indexTagId={indexTagId}
+            onSetTagView={setTagView}
+            onSetIndex={setIndex}
             onCreateTag={onCreateTag}
             onUpdateTag={onUpdateTag}
             onDeleteTag={onDeleteTag}
@@ -421,7 +483,8 @@ export function App() {
               nodes={visible.nodes}
               edges={visible.edges}
               tags={graph?.tags ?? []}
-              roles={roles}
+              views={views}
+              indexTagId={indexTagId}
               layoutMode={layoutMode}
               selectedNoteId={selectedNoteId}
               pendingEdgeSourceId={pendingEdgeSourceId}

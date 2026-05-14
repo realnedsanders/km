@@ -1,15 +1,34 @@
 # km
 
-A personal, self-hosted, single-user visual knowledge / mind-mapping tool. Markdown files are nodes; **tags are the unifying primitive** and **edges live on tags** — the same vocabulary drives node tagging, edge typing, filtering, and grouping. Storage is filesystem-only, so you can edit notes with any editor outside the app.
+A personal, self-hosted, single-user visual knowledge / mind-mapping tool. Markdown files are nodes; **tags are the unifying primitive** and **edges live on tags** — the same vocabulary drives node membership, edge typing, hulls, and filtering. Storage is filesystem-only, so you can edit notes with any editor outside the app.
+
+## Model (cell-complex framing)
+
+Think of the graph as a cell complex:
+
+| Cell   | km concept      | What you see                                      |
+| ------ | --------------- | ------------------------------------------------- |
+| 0-cell | **node**        | a markdown file                                   |
+| 1-cell | **edge**        | a tagged pairwise link `(source, target, tag, …)` |
+| 2-cell | **face / hull** | the set of all nodes carrying a given tag         |
+
+A **tag is a category of nodes**. Every tag has a face (its member set, visualized as a bubbleset hull); some tags additionally wire specific pairs of those members together with edges. Membership and wiring are not different kinds of tags — they're two facets of the same tag at different fidelities.
+
+Per-tag view facets (toggle each independently in the tag panel):
+
+- **hull** — draw the bubbleset hull around members (the face)
+- **edges** — show edges typed with this tag (the 1-cells)
+- **hide** — filter out members and edges with this tag
+
+Plus a single **index** pick — the tag whose members anchor the current layout (centers the ring, roots the tree, clusters the force graph).
 
 ## Highlights
 
 - Markdown files in `data/notes/` are nodes; YAML frontmatter holds tags.
 - Tag registry in `data/tags.json` is the source of truth — every edge's `tag` must reference an entry.
 - Edges in `data/graph.json` carry `tag`, `weight`, and `directed`.
-- View roles assignable to any tag: **index** (clusters nodes carrying the tag, or roots the tree), **group:`<color>`** (bubbleset hull + edge tint), **filter:off** (hide nodes & edges with the tag).
+- Three layouts: **force** (`fcose`), **tree** (`breadthfirst` or `dagre`, rooted at the index tag), **ring** (breadthfirst with concentric circles).
 - Interactions: click → side-pane markdown; double-click → re-root with BFS depth; right-click → context menu for rename / add edge / edit / delete.
-- Two layouts: **force** (`fcose`) and **tree** (`breadthfirst`, rooted at index-tag nodes).
 - Live reload: server-side `chokidar` → SSE → frontend refresh, so external edits to `.md` files show up.
 
 ## Quick start (Docker only)
@@ -56,8 +75,8 @@ web/                   # Vite + React frontend
   src/
     App.tsx            # state + UI shell
     components/
-      GraphCanvas.tsx  # Cytoscape host (fcose / breadthfirst, bubblesets)
-      TagPanel.tsx     # tag list + role assignment
+      GraphCanvas.tsx  # Cytoscape host (fcose / dagre / breadthfirst, bubblesets)
+      TagPanel.tsx     # tag list + per-tag view facets (hull / edges / hide) + index
       SidePane.tsx     # markdown render + editor
       ContextMenu.tsx
     lib/{api,graph,types}.ts

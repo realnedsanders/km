@@ -10,7 +10,7 @@ Project context for Claude. Read this before making changes.
 
 - **Docker-only dev.** Never run `pnpm`, `node`, `npm`, `tsc`, `vite`, or similar on the host. Everything goes through `docker compose` — `docker compose up`, `docker compose exec km pnpm <script>`, etc. The host has no Node toolchain available for this project.
 - **Base image is `node:26-alpine`.** Latest Node major, Alpine for size. Node 26 does **not** include `corepack`, so pnpm is installed with `npm install -g pnpm@9.12.0` in the Dockerfile.
-- **Tags are the unifying primitive; edges live on tags.** Tags are first-class entries in `data/tags.json` and may exist without any edges using them (node-only). Every edge's `tag` field must reference an existing tag in the registry. View roles (`index`, `group:<color>`, `filter:off`) are assigned to tags and apply uniformly to both the nodes carrying that tag and the edges typed with it. Do not collapse this model — when in doubt, treat tag as the primitive and node-tag/edge-type as roles a tag can play.
+- **Tags are the unifying primitive; edges live on tags.** Tags are first-class entries in `data/tags.json` and may exist without any edges using them. Every edge's `tag` field must reference an existing tag in the registry. The mental model is a **cell complex**: a node is a 0-cell (vertex), an edge is a 1-cell (lives on a tag), and a tag's _face_ is the 2-cell — the set of all nodes carrying that tag, rendered as a bubbleset hull. Membership (the face) and wiring (the edges) are not different kinds of tags — they're two facets of the same tag at different fidelities. Per-tag view state in the client is `{ hull, edges, hide }` (`TagView`) plus a single global `indexTagId`. Do not reintroduce the old `TagRole` enum.
 - **Ports bind to `127.0.0.1` only.** Single-user self-hosted; no auth in v1. Do not expose to `0.0.0.0` on the host.
 - **Atomic writes.** All disk mutations in `server/src/store.ts` use the `atomicWrite` helper (write to `.tmp` then `rename`). Preserve this pattern; chokidar watches these files for live reload.
 
@@ -25,8 +25,9 @@ server/src/
 web/src/
   App.tsx             # state shell; talks to /api via lib/api.ts and EventSource(/api/events)
   components/
-    GraphCanvas.tsx   # Cytoscape host. Plugins: cytoscape-fcose, cytoscape-bubblesets.
-    TagPanel.tsx      # tag list + role selector (none/index/group:color/filter-off)
+    GraphCanvas.tsx   # Cytoscape host. Plugins: cytoscape-fcose, cytoscape-dagre, cytoscape-bubblesets.
+    TagPanel.tsx      # tag list + per-tag facet toggles (hull / edges / hide) + index radio
+    ColorPickerPopover.tsx  # opens from the tag swatch in TagPanel
     SidePane.tsx      # react-markdown view + textarea editor
     ContextMenu.tsx
   lib/{api,graph,types}.ts
@@ -56,10 +57,14 @@ CI runs the same gates plus a docker build and CodeQL.
 ## Gotchas worth remembering
 
 - **fcose, not cose-bilkent.** `cytoscape-cose-bilkent` is unmaintained and silently fails to register under modern Vite — when no layout runs, nodes stack in a diagonal line. We use `cytoscape-fcose` instead.
-- **Compound parent for the index tag** is only added in `layoutMode === "force"`. `breadthfirst` doesn't play well with compound nodes, so tree mode skips the compound entirely.
+- **Tree layout uses dagre or breadthfirst.** With an index tag set, we use `cytoscape-breadthfirst` rooted at the index tag's best candidate(s) — the candidate(s) scoring highest on (bridge degree, total degree). When multiple candidates tie on both, all of them become roots. Without an index, we fall back to `cytoscape-dagre` which infers the hierarchy from edge directionality.
+- **breadthfirst `roots` wants a selector string**, not a `string[]`. The TS types lie. Pass `"#a, #b"` and cast.
+- **Compound parent for the index tag** is only added in `layoutMode === "force"`. Hierarchical layouts (dagre, breadthfirst) don't play well with compound nodes.
+- **Per-tag view state lives in localStorage**, never on disk. Keys: `km.tagViews` (`TagViewMap`), `km.indexTag` (`string | null`), `km.layoutMode`, `km.leftWidth`, `km.rightWidth`, `km.seeded`. There's also a one-shot migrator in `App.tsx` that reads the legacy `km.roles` key and converts it; don't remove the migrator yet.
 - **Tag deletion is blocked** if any node or edge references it. The API returns 409 with the offending references in `details`; the UI should surface those.
 - **The container shares `node_modules` via named volumes** (`km_root_node_modules`, `km_server_node_modules`, `km_web_node_modules`). Don't add `node_modules` to the bind mount — it would mask these.
 - **SSE keepalive every 15s** on `/api/events`. The watcher emits `change` events that the frontend uses to refresh.
+- **Grid layout: `min-width: 0` on `<main>` and `.canvas-wrap`** + `overflow: hidden` on `<html>`, `<body>`, `.app`, `<main>`, `.canvas-wrap` — without these, the cytoscape canvas's intrinsic width prevents the 1fr middle column from shrinking and the page widens horizontally during sidebar resize.
 
 ## What's intentionally out of scope for v1
 

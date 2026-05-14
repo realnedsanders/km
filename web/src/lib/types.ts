@@ -29,10 +29,23 @@ export interface GraphPayload {
   tags: Tag[];
 }
 
-export type TagRole =
-  | { kind: "default" }
-  | { kind: "index" }
-  | { kind: "group" }
-  | { kind: "filter-off" };
+/**
+ * Per-tag view facets — orthogonal toggles mirroring the cell-complex framing:
+ *   hull  → render the bubbleset hull around the tag's node-members (the 2-cell / face)
+ *   edges → render edges whose `tag` field equals this tag (the 1-cells)
+ *   hide  → filter out the tag's members AND its edges from the canvas
+ * A separate `indexTagId: string | null` lives alongside the view map and drives layout.
+ */
+export interface TagView {
+  hull: boolean;
+  edges: boolean;
+  hide: boolean;
+}
 
-export type TagRoleMap = Record<string, TagRole>;
+export type TagViewMap = Record<string, TagView>;
+
+export const DEFAULT_TAG_VIEW: TagView = { hull: false, edges: true, hide: false };
+
+export function tagViewOf(views: TagViewMap, tagId: string): TagView {
+  return views[tagId] ?? DEFAULT_TAG_VIEW;
+}

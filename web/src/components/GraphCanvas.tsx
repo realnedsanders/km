@@ -6,8 +6,8 @@ import fcose from "cytoscape-fcose";
 import dagre from "cytoscape-dagre";
 // @ts-ignore plugin has no types
 import bubbleSets from "cytoscape-bubblesets";
-import type { Edge, NoteMeta, Tag, TagRoleMap } from "../lib/types.js";
-import { groupTagIds, indexTagId } from "../lib/graph.js";
+import type { Edge, NoteMeta, Tag, TagViewMap } from "../lib/types.js";
+import { hullTagIds } from "../lib/graph.js";
 
 let registered = false;
 function registerPlugins() {
@@ -26,7 +26,8 @@ export interface GraphCanvasProps {
   nodes: NoteMeta[];
   edges: Edge[];
   tags: Tag[];
-  roles: TagRoleMap;
+  views: TagViewMap;
+  indexTagId: string | null;
   layoutMode: LayoutMode;
   selectedNoteId: string | null;
   pendingEdgeSourceId: string | null;
@@ -181,7 +182,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
     const cy = cyRef.current;
     if (!cy) return;
     const tagsById = new Map(props.tags.map((t) => [t.id, t]));
-    const idxTag = indexTagId(props.roles);
+    const idxTag = props.indexTagId;
 
     const elements: ElementDefinition[] = [];
 
@@ -354,7 +355,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
     }
 
     // Build bubblesets AFTER the layout settles so the hull traces actual final positions.
-    const groupIds = groupTagIds(props.roles);
+    const groupIds = hullTagIds(props.views);
     const buildBubbles = () => {
       if (bbPathsRef.current.length > 0) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -393,7 +394,7 @@ export function GraphCanvas(props: GraphCanvasProps) {
 
     layout.one("layoutstop", buildBubbles);
     layout.run();
-  }, [props.nodes, props.edges, props.tags, props.roles, props.layoutMode]);
+  }, [props.nodes, props.edges, props.tags, props.views, props.indexTagId, props.layoutMode]);
 
   // pending-edge-source highlight without re-layout
   const { pendingEdgeSourceId, selectedNoteId } = props;
