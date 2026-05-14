@@ -1,0 +1,30 @@
+export interface Tag {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface NoteMeta {
+  id: string;
+  title: string;
+  tags: string[];
+}
+
+export interface Note extends NoteMeta {
+  body: string;
+}
+
+export interface Edge {
+  id: string;
+  source: string;
+  target: string;
+  tag: string;
+  weight: number;
+  directed: boolean;
+}
+
+export interface GraphPayload {
+  nodes: NoteMeta[];
+  edges: Edge[];
+  tags: Tag[];
+}

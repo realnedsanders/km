@@ -1,0 +1,10 @@
+node_modules
+.pnpm-store
+**/.pnpm-store
+dist
+coverage
+.git
+.remember
+data
+pnpm-lock.yaml
+**/*.lock
