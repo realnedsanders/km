@@ -14,7 +14,7 @@
   "dependencies": {
     "cytoscape": "^3.30.2",
     "cytoscape-bubblesets": "^3.2.3",
-    "cytoscape-dagre": "^2.5.0",
+    "cytoscape-dagre": "^4.0.0",
     "cytoscape-fcose": "^2.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
